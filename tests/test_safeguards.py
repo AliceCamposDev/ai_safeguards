@@ -1,3 +1,4 @@
 from ai_safeguards import Safeguards
 
-safeguard = Safeguards(model_name='gpt-4o-mini', api_key='')
+safeguard = Safeguards(model_name='', api_key='')
+safeguard.extract_claims(text = "Em um mundo onde a inteligência artificial precisa ser cada vez mais precisa e contextualizada, técnicas como o RAG (Retrieval-Augmented Generation) permitem que os modelos busquem informações em fontes externas e atualizadas em tempo real, enriquecendo suas respostas com dados concretos e reduzindo ambiguidades. Já o fine-tuning vai além, ajustando profundamente o comportamento da IA com base em exemplos específicos – como ensinar nuances de um domínio técnico ou o tom de voz de uma marca. Além dessas abordagens, a arte de elaborar prompts claros e contextualizados, junto com estratégias de pós-processamento e validação, funciona como uma lapidação constante, garantindo que as interações sejam não só inteligentes, mas também naturais e alinhadas com as reais intenções humanas.")

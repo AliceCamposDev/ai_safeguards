@@ -1,10 +1,10 @@
 import json
-from typing import Dict, List
+from typing import Dict
 from openai import OpenAI
 
 
 
-# TODO: create a Gemini API call and a sigle Agent class for all LLM calls
+# TODO: create a Gemini API call and a single Agent class for all LLM calls
 class GPTAgent:
     def __init__(
         self, 
@@ -12,7 +12,7 @@ class GPTAgent:
         model_name: str, 
         input_text: str, 
         instructions_prompt: str,
-        model_settings: Dict[str, List[str]]
+        model_settings: Dict[str, Dict[str, object]]
     ) -> None:
         self.api_key = api_key
         self.model_name = model_name
@@ -30,4 +30,5 @@ class GPTAgent:
             text=self.model_settings
         )
         return json.loads(gpt_output.output_text)
+    
 

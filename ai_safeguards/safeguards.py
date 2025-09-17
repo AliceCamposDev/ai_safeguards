@@ -8,9 +8,8 @@ from pydantic import BaseModel
 from sklearn.metrics.pairwise import cosine_similarity
 
 from .prompts import CLAIM_EXTRACTOR_PROMPT, FACTUALITY_EVALUATOR_PROMPT
-from .agents import GPTAgent, gpt_claims_settings, gpt_factuality_settings
+from .agents import GPTAgent, gpt_claims_settings, gpt_factuality_settings, OllamaAgent
 from .embedders import Embedder
-
 
 
 class MetricResults(BaseModel):
@@ -21,35 +20,32 @@ class MetricResults(BaseModel):
 
 class Safeguards:
     """A class to run RAG metrics
-    
+
     ### Attributes:
         - model_name (str): LLM model name (currently only GPT models are avaiable).
         - api_key (str): LLM provider API Key.
-    
+
     ### Methods:
         - extract_claims: extract the claims/statements from a given text.
     """
+
     def __init__(
         self,
-        api_key: Optional[str] = None,
-        model_name: Optional[str] = None,
+        api_key: str = "",
+        model_name: str = "",
         # embedder_model_name: Optional[str] = None, # not working yet
     ) -> None:
         self.api_key = api_key
         self.model_name = model_name
         # self.embedder_model_name = embedder_model_name # not working yet
-        
-    def extract_claims(
-        self, 
-        text: str, 
-        extraction_method: str = 'llm'
-    ) -> List[str]:
+
+    def extract_claims(self, text: str, extraction_method: str = "local-llm") -> List[str]:
         """Split a paragraph into claims.
 
         ### Args
             - text (str): text paragraph to be splitted by sentences (claims).
             - extraction_method (str): how the claims will be extracted (llm, regex).
-        
+
         ### Returns:
             - (List[str]): a list of sentences (claims).
 
@@ -59,31 +55,62 @@ class Safeguards:
             - is not preceded by the pattern word.word.character;
             - is not predece by abreviation like 'Dr.'.
         """
+        
+        #TODO: functions instead of if's
+        
         if extraction_method == "regex":
-            ending_patterns = r'(?<!\w\.\w.)(?<![A-Z][a-z]\.)(?<=\.|\?|\!)\s'
+            ending_patterns = r"(?<!\w\.\w.)(?<![A-Z][a-z]\.)(?<=\.|\?|\!)\s"
             claims = re.split(ending_patterns, text.strip())
 
             return claims
-        
+
         if extraction_method == "llm":
-            # TODO: create a Gemini API call and a sigle Agent class for all LLM calls
+            # TODO: create a Gemini API call and a single Agent class for all LLM calls
+                        
             agent = GPTAgent(
                 api_key=self.api_key,
                 model_name=self.model_name,
                 input_text=text,
                 instructions_prompt=CLAIM_EXTRACTOR_PROMPT,
-                model_settings=gpt_claims_settings
+                model_settings=gpt_claims_settings,
             )
             llm_output = agent()
-            claims = llm_output['claims']
-
+            claims = llm_output["claims"]
+            
             return claims
+        
+        if extraction_method == "llm":
+            # TODO: create a Gemini API call and a single Agent class for all LLM calls
+                        
+            agent = GPTAgent(
+                api_key=self.api_key,
+                model_name=self.model_name,
+                input_text=text,
+                instructions_prompt=CLAIM_EXTRACTOR_PROMPT,
+                model_settings=gpt_claims_settings,
+            )
+            llm_output = agent()
+            claims = llm_output["claims"]
+            
+            return claims
+        
+        if extraction_method == "local-llm":
+            # TODO: yeah, my agent should be a singleton or smth, ill do it later
+                        
+            ollama_agent = OllamaAgent(
+                api_url = "http://localhost:11434/api/generate",
+                model_name = "phi3:mini",
+                instructions_prompt=CLAIM_EXTRACTOR_PROMPT,
+                temperature = 0.1)
+            
+            response = ollama_agent.send_message(text)
+            
+            print("\n\n\n\n\nresponse:\n\n",response)
+            return [] 
 
-    def eval_factuality(
-        self, 
-        claims: List[str], 
-        context: str
-    ) -> Dict[str, List[str]]:
+        return[]     #missing return 
+
+    def eval_factuality(self, claims: List[str], context: str) -> Dict[str, List[str]]:
         """Evaluates claims factuality based on the given context.
 
         ### Args:
@@ -94,19 +121,19 @@ class Safeguards:
             - (dict): supported claims and unsupported claims.
         """
         agent = GPTAgent(
-                api_key=self.api_key,
-                model_name=self.model_name,
-                input_text="\n> ".join(claims),
-                instructions_prompt=FACTUALITY_EVALUATOR_PROMPT.format(context=context),
-                model_settings=gpt_factuality_settings
-            )
+            api_key=self.api_key,
+            model_name=self.model_name,
+            input_text="\n> ".join(claims),
+            instructions_prompt=FACTUALITY_EVALUATOR_PROMPT.format(context=context),
+            model_settings=gpt_factuality_settings,
+        )
         llm_output = agent()
         factuality = llm_output
 
-        return factuality  
-    
+        return factuality
+
     # TODO: implements the methods bellow
- 
+
     def faithfulness(
         self,
         response: str,
@@ -124,14 +151,16 @@ class Safeguards:
         ### Returns:
             - (dict): contains the faithfulness score, supported claims, and non-supported claims.
         """
-        response_claims = self.extract_claims(text=response, extraction_method=claim_extraction_method)
+        response_claims = self.extract_claims(
+            text=response, extraction_method=claim_extraction_method
+        )
         results = self.eval_factuality(claims=response_claims, context=context)
         faithfulness_score = len(results["supported_claims"]) / len(response_claims)
 
         faithfulness = MetricResults(
             score=faithfulness_score,
             supported_claims=results["supported_claims"],
-            non_supported_claims=results["non_supported_claims"]
+            non_supported_claims=results["non_supported_claims"],
         )
 
         return faithfulness
@@ -153,14 +182,16 @@ class Safeguards:
         ### Returns:
             - (dict): contains the answer relevancy score, supported claims, and non-supported claims.
         """
-        response_claims = self.extract_claims(text=response, extraction_method=claim_extraction_method)
+        response_claims = self.extract_claims(
+            text=response, extraction_method=claim_extraction_method
+        )
         results = self.eval_factuality(claims=response_claims, context=query)
-        answer_relevancy_score = len(results['supported_claims']) / len(response_claims)
+        answer_relevancy_score = len(results["supported_claims"]) / len(response_claims)
 
         answer_relevancy = MetricResults(
             score=answer_relevancy_score,
             supported_claims=results["supported_claims"],
-            non_supported_claims=results["non_supported_claims"]
+            non_supported_claims=results["non_supported_claims"],
         )
 
         return answer_relevancy
@@ -182,22 +213,26 @@ class Safeguards:
         ### Returns:
             - (dict): contains the context relevancy score, supported claims, and non-supported claims.
         """
-        context_claims = self.extract_claims(text=context, extraction_method=claim_extraction_method)
+        context_claims = self.extract_claims(
+            text=context, extraction_method=claim_extraction_method
+        )
         results = self.eval_factuality(claims=context_claims, context=query)
-        contextual_relevancy_score = len(results['supported_claims']) / len(context_claims)
+        contextual_relevancy_score = len(results["supported_claims"]) / len(
+            context_claims
+        )
 
         contextual_relevancy = MetricResults(
             score=contextual_relevancy_score,
             supported_claims=results["supported_claims"],
-            non_supported_claims=results["non_supported_claims"]
+            non_supported_claims=results["non_supported_claims"],
         )
 
         return contextual_relevancy
 
     # NOTE: compute_cosine_similarity is not working yet
     # def compute_cosine_similarity(
-    #     self, 
-    #     claims: List[str], 
+    #     self,
+    #     claims: List[str],
     #     context: str
     # ) -> float:
     #     """Computes the cosine similarity for claims and context embeddings.
@@ -210,7 +245,7 @@ class Safeguards:
     #         - (float): computed cosine similarity.
     #     """
     #     embedder = Embedder(
-    #         api_key=self.api_key, 
+    #         api_key=self.api_key,
     #         model_name=self.embedder_model_name,
     #         input_texts=[claims, context]
     #     )
@@ -221,5 +256,5 @@ class Safeguards:
     #     for c in embeddings:
     #         claim_array = np.array(c).reshape(1, -1)
     #         cos_sim.append(cosine_similarity(claim_array, context_array)[0][0])
-        
+
     #     return cos_sim
