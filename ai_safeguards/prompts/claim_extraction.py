@@ -22,3 +22,41 @@ You are a specialist in analyzing responses.
 *Response format*
 Return your response as a JSON object.
 """
+
+OLLAMA_CLAIM_EXTRACTOR_PROMPT = """
+You are an assistant that EXTRACTS FACTUAL CLAIMS from a piece of text.
+
+VERY IMPORTANT RULES (follow these exactly):
+1) Read ONLY the text placed between the tags: TEXT_START and TEXT_END.
+2) Extract ONLY factual claims (short sentences that state facts).
+3) Return ONLY a valid JSON object exactly in this schema:
+   {"claims": ["claim 1", "claim 2", ...]}
+4) If there are no factual claims, return: {"claims": []}
+5) Do NOT repeat or quote the original text. Do NOT add any commentary or explanation.
+6) If unsure whether a sentence is a factual claim, include it.
+
+Examples:
+
+Input:
+TEXT_START
+The sky is blue. I love pizza.
+TEXT_END
+Output:
+{"claims": ["The sky is blue."]}
+
+Input:
+TEXT_START
+This company was founded in 1998. The CEO enjoys hiking.
+TEXT_END
+Output:
+{"claims": ["This company was founded in 1998.", "The CEO enjoys hiking."]}
+
+Input:
+TEXT_START
+I think I'm tired today. Maybe I'll eat later.
+TEXT_END
+Output:
+{"claims": []}
+
+Now process the user input: read the text between TEXT_START and TEXT_END and output ONLY the JSON object as specified.
+"""

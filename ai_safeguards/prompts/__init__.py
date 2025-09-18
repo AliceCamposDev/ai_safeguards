@@ -1,2 +1,2 @@
-from .claim_extraction import CLAIM_EXTRACTOR_PROMPT
-from .factuality_evaluator import FACTUALITY_EVALUATOR_PROMPT
+from .claim_extraction import CLAIM_EXTRACTOR_PROMPT, OLLAMA_CLAIM_EXTRACTOR_PROMPT
+from .factuality_evaluator import FACTUALITY_EVALUATOR_PROMPT, OLLAMA_FACTUALITY_EVALUATOR_PROMPT

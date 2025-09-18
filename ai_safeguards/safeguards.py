@@ -7,7 +7,7 @@ from openai import OpenAI
 from pydantic import BaseModel
 from sklearn.metrics.pairwise import cosine_similarity
 
-from .prompts import CLAIM_EXTRACTOR_PROMPT, FACTUALITY_EVALUATOR_PROMPT
+from .prompts import CLAIM_EXTRACTOR_PROMPT, FACTUALITY_EVALUATOR_PROMPT, OLLAMA_FACTUALITY_EVALUATOR_PROMPT, OLLAMA_CLAIM_EXTRACTOR_PROMPT
 from .agents import GPTAgent, gpt_claims_settings, gpt_factuality_settings, OllamaAgent
 from .embedders import Embedder
 
@@ -96,21 +96,41 @@ class Safeguards:
         
         if extraction_method == "local-llm":
             # TODO: yeah, my agent should be a singleton or smth, ill do it later
-                        
-            ollama_agent = OllamaAgent(
-                api_url = "http://localhost:11434/api/generate",
-                model_name = "phi3:mini",
-                instructions_prompt=CLAIM_EXTRACTOR_PROMPT,
-                temperature = 0.1)
-            
-            response = ollama_agent.send_message(text)
-            
-            print("\n\n\n\n\nresponse:\n\n",response)
-            return [] 
+            try:
+                ollama_agent = OllamaAgent(
+                    api_url="http://localhost:11434/api/generate",
+                    model_name=self.model_name,
+                    instructions_prompt=OLLAMA_CLAIM_EXTRACTOR_PROMPT,
+                    temperature=0
+                )
 
-        return[]     #missing return 
+                response = ollama_agent.send_message(user_input=text)
 
-    def eval_factuality(self, claims: List[str], context: str) -> Dict[str, List[str]]:
+                # Attempt to parse JSON
+                try:
+                    json_resp = json.loads(response)
+                    claims = json_resp.get("claims", [])
+                    return claims
+                except json.JSONDecodeError:
+                    # Fallback: try to extract JSON substring from model output
+                    import re
+                    m = re.search(r"\{(?:.|\n)*\"claims\"\s*:\s*\[.*?\].*?\}", response, re.DOTALL)
+                    if m:
+                        json_resp = json.loads(m.group(0))
+                        claims = json_resp.get("claims", [])
+                    else:
+                        claims = []  # final fallback
+
+                return claims
+
+            except Exception as e:
+                print(f"[Error] Failed to extract claims: {e}")
+                return []
+
+        return["Extraction faild"]     #missing return 
+
+
+    def eval_factuality(self, claims: List[str], context: str, llm_agent: str = "gpt") -> Dict[str, List[str]]:
         """Evaluates claims factuality based on the given context.
 
         ### Args:
@@ -120,17 +140,33 @@ class Safeguards:
         ### Returns:
             - (dict): supported claims and unsupported claims.
         """
-        agent = GPTAgent(
-            api_key=self.api_key,
-            model_name=self.model_name,
-            input_text="\n> ".join(claims),
-            instructions_prompt=FACTUALITY_EVALUATOR_PROMPT.format(context=context),
-            model_settings=gpt_factuality_settings,
-        )
-        llm_output = agent()
-        factuality = llm_output
+        #NOTE: it works really bad for small models like phi3:mini :/ 
+        
+        if llm_agent == "gpt":
+            agent = GPTAgent(
+                api_key=self.api_key,
+                model_name=self.model_name,
+                input_text="\n> ".join(claims),
+                instructions_prompt=FACTUALITY_EVALUATOR_PROMPT.format(context=context),
+                model_settings=gpt_factuality_settings,
+            )
+            llm_output = agent()
+            factuality = llm_output
 
-        return factuality
+            return factuality
+        
+        if llm_agent == "ollama":
+            ollama_agent = OllamaAgent(
+                api_url = "http://localhost:11434/api/generate",
+                model_name = self.model_name,
+                instructions_prompt = OLLAMA_FACTUALITY_EVALUATOR_PROMPT,
+                temperature = 0)
+            user_input = ("context:\"" + context  + "\"\nclaims: \n" + str(claims) + "\"")
+            response = ollama_agent.send_message(user_input)
+            json_resp = json.loads(response)
+            return json_resp
+        
+        return {}
 
     # TODO: implements the methods bellow
 

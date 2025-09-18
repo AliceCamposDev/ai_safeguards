@@ -2,6 +2,7 @@ LICENSE
 README.md
 pyproject.toml
 ai_safeguards/__init__.py
+ai_safeguards/config_manager.py
 ai_safeguards/safeguards.py
 ai_safeguards.egg-info/PKG-INFO
 ai_safeguards.egg-info/SOURCES.txt
